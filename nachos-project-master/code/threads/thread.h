@@ -81,7 +81,10 @@ class Thread {
 
    public:
     Thread(char *debugName,
-           bool _has_dynamic_name = false);  // initialize a Thread
+           bool _has_dynamic_name = false,
+           char *position = (char *)"Single",
+           char *fileName = (char *)"temp");  // initialize a Thread
+    Thread(char *debugName, bool _has_dynamic_name, int pipeDescriptor);
     ~Thread();                               // deallocate a Thread
                                              // NOTE -- thread being deleted
                                              // must not be running when delete
@@ -90,6 +93,10 @@ class Thread {
     int processID;
     int parrentID;
     int exitStatus;
+    int pipeDesNum;
+    int fileDes;
+    char *position;
+    char *fileName_p;
     void FreeSpace() {
         if (space != 0) delete space;
     }

@@ -2,7 +2,7 @@
 #include "pcb.h"
 
 PCB::PCB(int id) {
-    this->processID = kernel->currentThread->processID;
+    this->processID = id;
     joinsem = new Semaphore("joinsem", 0);
     exitsem = new Semaphore("exitsem", 0);
     multex = new Semaphore("multex", 1);
@@ -19,7 +19,6 @@ PCB::~PCB() {
         // delete thread;
     }
 
-    delete[] filename;
 }
 
 void StartProcess_2(void* pid) {
@@ -48,11 +47,11 @@ void StartProcess_2(void* pid) {
                     // by doing the syscall "exit"
 }
 
-int PCB::Exec(char* filename, int id) {
+int PCB::Exec(char* filename, int id, char* pos, char* fileName) {
     // cerr << filename << ' ' << pid << endl;
     multex->P();
 
-    this->thread = new Thread(filename, true);
+    this->thread = new Thread(filename, true, pos, fileName);
     if (this->thread == NULL) {
         printf("\nPCB::Exec: Not enough memory!\n");
         multex->V();  // Nha CPU de nhuong CPU cho tien trinh khac
@@ -73,6 +72,24 @@ int PCB::Exec(char* filename, int id) {
 
     multex->V();
     // Trả về id.
+    return id;
+}
+
+int PCB::Exec(char* filename, int id, int pipeDescriptor) {
+    multex->P();
+
+    this->thread = new Thread(filename, true, pipeDescriptor);
+    if (this->thread == NULL) {
+        printf("\nPCB::Exec: Not enough memory!\n");
+        multex->V();
+        return -1;
+    }
+
+    this->thread->processID = id;
+    this->parentID = kernel->currentThread->processID;
+    this->thread->Fork(StartProcess_2, &this->thread->processID);
+
+    multex->V();
     return id;
 }
 

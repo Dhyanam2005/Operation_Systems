@@ -60,14 +60,21 @@ ConsoleInput::~ConsoleInput() {
 void ConsoleInput::CallBack() {
     char c;
     int readCount;
+    int fdToRead = readFileNo;
 
     ASSERT(incoming == EOF);
-    if (!PollFile(readFileNo)) {  // nothing to be read
+    if (kernel->currentThread != NULL && kernel->currentThread->position != NULL &&
+        strcmp(kernel->currentThread->position, "right") == 0 &&
+        kernel->currentThread->fileDes >= 0) {
+        fdToRead = kernel->currentThread->fileDes;
+    }
+
+    if (!PollFile(fdToRead)) {  // nothing to be read
         // schedule the next time to poll for a packet
         kernel->interrupt->Schedule(this, ConsoleTime, ConsoleReadInt);
     } else {
         // otherwise, try to read a character
-        readCount = ReadPartial(readFileNo, &c, sizeof(char));
+        readCount = ReadPartial(fdToRead, &c, sizeof(char));
         if (readCount == 0) {
             // this seems to happen at end of file, when the
             // console input is a regular file
@@ -148,6 +155,16 @@ void ConsoleOutput::CallBack() {
 //----------------------------------------------------------------------
 
 void ConsoleOutput::PutChar(char ch) {
+    if (kernel->currentThread != NULL && kernel->currentThread->position != NULL &&
+        strcmp(kernel->currentThread->position, "left") == 0 &&
+        kernel->currentThread->fileDes >= 0) {
+        ASSERT(putBusy == FALSE);
+        WriteFile(kernel->currentThread->fileDes, &ch, sizeof(char));
+        putBusy = TRUE;
+        kernel->interrupt->Schedule(this, ConsoleTime, ConsoleWriteInt);
+        return;
+    }
+
     ASSERT(putBusy == FALSE);
     WriteFile(writeFileNo, &ch, sizeof(char));
     putBusy = TRUE;

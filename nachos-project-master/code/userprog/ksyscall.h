@@ -204,6 +204,32 @@ int SysExec(char* name) {
     return kernel->pTab->ExecUpdate(name);
 }
 
+int SysExecPipe(char* name, char* position, char* fileName) {
+    OpenFile* oFile = kernel->fileSystem->Open(name);
+    if (oFile == NULL) {
+        DEBUG(dbgSys, "\nExec:: Can't open this file.");
+        return -1;
+    }
+
+    delete oFile;
+    return kernel->pTab->ExecUpdate(name, position, fileName);
+}
+
+int SysExecP(char* name, int pipeDescriptor) {
+    OpenFile* oFile = kernel->fileSystem->Open(name);
+    if (oFile == NULL) {
+        DEBUG(dbgSys, "\nExec:: Can't open this file.");
+        return -1;
+    }
+
+    delete oFile;
+    return kernel->pTab->ExecUpdate(name, pipeDescriptor);
+}
+
+int SysPipe(int* x, int* y) {
+    return kernel->pipeDes->createDes(x, y, (char*)"pipe");
+}
+
 int SysJoin(int id) { return kernel->pTab->JoinUpdate(id); }
 
 int SysExit(int id) { return kernel->pTab->ExitUpdate(id); }
@@ -252,6 +278,7 @@ int SysSignal(char* name) {
 }
 
 int SysGetPid() { return kernel->currentThread->processID; }
+int SysGetPD() { return kernel->currentThread->pipeDesNum; }
 
 void SysSleep(int ticks) {
     if (ticks <= 0) {

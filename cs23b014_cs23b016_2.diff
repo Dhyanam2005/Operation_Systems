@@ -1,0 +1,373 @@
+
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..29a5c65
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,129 @@
++# Task 1) Abs System Call Implementation in NachOS
++
++## Overview
++Implemented the `Abs` system call in NachOS that computes the absolute value of an integer passed from a user program running inside the NachOS MIPS simulator.
++
++---
++
++## Files Modified
++
++| File | Change |
++|------|--------|
++| `code/userprog/syscall.h` | Added SC_Abs number and declaration |
++| `code/userprog/ksyscall.h` | Added SysAbs kernel implementation |
++| `code/userprog/exception.cc` | Added handler function and switch case |
++| `code/test/start.S` | Added MIPS assembly stub |
++| `code/test/Makefile` | Added build rules for abs |
++| `code/test/abs.c` | New test program |
++
++---
++
++## Implementation
++
++### 1. `code/userprog/syscall.h`
++```c
++#define SC_Abs 55
++
++int Abs(int val);
++```
++
++### 2. `code/userprog/ksyscall.h`
++```c
++#include <stdint.h>   // added to fix INT32_MIN error
++
++int SysAbs(int val) { return val < 0 ? -val : val; }
++```
++
++### 3. `code/userprog/exception.cc`
++```cpp
++void handle_SC_Abs() {
++    int val = (int)kernel->machine->ReadRegister(4);
++    int result = SysAbs(val);
++    kernel->machine->WriteRegister(2, result);
++    return move_program_counter();
++}
++```
++In the switch-case inside `ExceptionHandler()`:
++```cpp
++case SC_Abs:
++    return handle_SC_Abs();
++```
++
++### 4. `code/test/start.S`
++```asm
++	.globl Abs
++	.ent	Abs
++Abs:
++	addiu $2,$0,SC_Abs
++	syscall
++	j	$31
++	.end Abs
++```
++
++### 5. `code/test/Makefile`
++Added `abs` to `PROGRAMS`, then:
++```makefile
++abs.o: abs.c
++	$(CC) $(CFLAGS) -c abs.c
++
++abs: abs.o start.o
++	$(LD) $(LDFLAGS) start.o abs.o -o abs.coff
++	$(COFF2NOFF) abs.coff abs
++```
++
++### 6. `code/test/abs.c`
++```c
++#include "syscall.h"
++
++int main() {
++    int result = Abs(-42);
++    PrintNum(result);
++    Halt();
++}
++```
++
++---
++
++## Setup Issues & Fixes
++
++- **Missing MIPS compiler symlinks** — Makefile expected `mips-decstation-ultrix-*` but binaries were named `decstation-ultrix-*`. Fixed with:
++```bash
++cd /home/ssl56/oslab/usr/local/nachos/bin
++ln -s decstation-ultrix-gcc    mips-decstation-ultrix-gcc
++ln -s decstation-ultrix-ld     mips-decstation-ultrix-ld
++ln -s decstation-ultrix-as     mips-decstation-ultrix-as
++ln -s decstation-ultrix-ar     mips-decstation-ultrix-ar
++ln -s decstation-ultrix-ranlib mips-decstation-ultrix-ranlib
++```
++
++- **Missing coff2noff binary** — Built from source:
++```bash
++cd nachos-project-master/coff2noff
++make
++mkdir -p ../code/coff2noff
++cp coff2noff.x86Linux ../code/coff2noff/
++```
++
++- **`INT32_MIN` undeclared** — Added `#include <stdint.h>` to `ksyscall.h`.
++
++---
++
++## How to Run
++```bash
++# Build test program
++cd nachos-project-master/code/test
++make abs
++
++# Build NachOS kernel
++cd ../build.linux
++make
++
++# Run
++./nachos -x ../test/abs
++```
++
++## Output
++```
++42Machine halting!
++```
++`Abs(-42)` returns `42` — system call works end-to-end.<img width="766" height="270" alt="Screenshot from 2026-02-25 16-19-48" src="https://github.com/user-attachments/assets/4b7531cb-8537-461a-9e2b-65ea97187bbe" />
+diff --git a/nachos-project-master/code/test/Makefile b/nachos-project-master/code/test/Makefile
+index b3e0335..c38bf8a 100644
+--- a/nachos-project-master/code/test/Makefile
++++ b/nachos-project-master/code/test/Makefile
+@@ -138,6 +138,14 @@ abs.o: abs.c
+ abs: abs.o start.o
+ 	$(LD) $(LDFLAGS) start.o abs.o -o abs.coff
+ 	$(COFF2NOFF) abs.coff abs
++
++priority_test.o: priority_test.c
++	$(CC) $(CFLAGS) -c priority_test.c
++
++priority_test: priority_test.o start.o
++	$(LD) $(LDFLAGS) start.o priority_test.o -o priority_test.coff
++	$(COFF2NOFF) priority_test.coff priority_test
++
+ shell.o: shell.c
+ 	$(CC) $(CFLAGS) -c shell.c
+ shell: shell.o start.o
+diff --git a/nachos-project-master/code/test/priority_test.c b/nachos-project-master/code/test/priority_test.c
+new file mode 100644
+index 0000000..4fb9534
+--- /dev/null
++++ b/nachos-project-master/code/test/priority_test.c
+@@ -0,0 +1,28 @@
++#include "syscall.h"
++
++void low() {
++    PrintString("LOW priority running\n");
++    ThreadExit(0);
++}
++
++void medium() {
++    PrintString("MEDIUM priority running\n");
++    ThreadExit(0);
++}
++
++void high() {
++    PrintString("HIGH priority running\n");
++    ThreadExit(0);
++}
++
++int main() {
++    // Fork in reverse order - low first, high last
++    // Priority scheduler should still run high first
++    ThreadFork(low);
++    ThreadFork(medium);
++    ThreadFork(high);
++
++    ThreadYield();  // give up CPU so forked threads run
++    PrintString("Main thread done\n");
++    Halt();
++}
+diff --git a/nachos-project-master/code/threads/kernel.cc b/nachos-project-master/code/threads/kernel.cc
+index 7136b45..3f655e9 100644
+--- a/nachos-project-master/code/threads/kernel.cc
++++ b/nachos-project-master/code/threads/kernel.cc
+@@ -144,7 +144,9 @@ Kernel::~Kernel() {
+ // Kernel::ThreadSelfTest
+ //      Test threads, semaphores, synchlists
+ //----------------------------------------------------------------------
+-
++static void PriorityTestThread(int which) {
++    printf("*** thread priority %d running\n", which);
++}
+ void Kernel::ThreadSelfTest() {
+     Semaphore *semaphore;
+     SynchList<int> *synchList;
+@@ -163,6 +165,27 @@ void Kernel::ThreadSelfTest() {
+     synchList = new SynchList<int>;
+     synchList->SelfTest(9);
+     delete synchList;
++    // test priority scheduler
++    printf("\n--- Priority Scheduler Test ---\n");
++
++    IntStatus oldLevel = kernel->interrupt->SetLevel(IntOff);  // disable interrupts
++
++    Thread* t1 = new Thread("low-priority");
++    t1->setPriority(1);
++    t1->Fork((VoidFunctionPtr)PriorityTestThread, (void*)1);
++
++    Thread* t2 = new Thread("medium-priority");
++    t2->setPriority(5);
++    t2->Fork((VoidFunctionPtr)PriorityTestThread, (void*)5);
++
++    Thread* t3 = new Thread("high-priority");
++    t3->setPriority(10);
++    t3->Fork((VoidFunctionPtr)PriorityTestThread, (void*)10);
++
++    kernel->interrupt->SetLevel(oldLevel);  // re-enable, now scheduler picks highest
++
++    currentThread->Yield();
++    printf("--- Priority Scheduler Test Done ---\n");
+ }
+ 
+ //----------------------------------------------------------------------
+diff --git a/nachos-project-master/code/threads/scheduler.cc b/nachos-project-master/code/threads/scheduler.cc
+index 1d52916..7f5a889 100644
+--- a/nachos-project-master/code/threads/scheduler.cc
++++ b/nachos-project-master/code/threads/scheduler.cc
+@@ -28,9 +28,13 @@
+ // 	Initialize the list of ready but not running threads.
+ //	Initially, no ready threads.
+ //----------------------------------------------------------------------
+-
++static int PriorityCompare(Thread* a, Thread* b) {
++    if (a->getPriority() > b->getPriority()) return -1;  // a goes first
++    if (a->getPriority() < b->getPriority()) return 1;   // b goes first
++    return 0;
++}
+ Scheduler::Scheduler() {
+-    readyList = new List<Thread *>;
++    readyList = new SortedList<Thread*>(PriorityCompare);
+     toBeDestroyed = NULL;
+ }
+ 
+@@ -49,14 +53,12 @@ Scheduler::~Scheduler() { delete readyList; }
+ //	"thread" is the thread to be put on the ready list.
+ //----------------------------------------------------------------------
+ 
+-void Scheduler::ReadyToRun(Thread *thread) {
++void Scheduler::ReadyToRun(Thread* thread) {
+     ASSERT(kernel->interrupt->getLevel() == IntOff);
+     DEBUG(dbgThread, "Putting thread on ready list: " << thread->getName());
+-
+     thread->setStatus(READY);
+-    readyList->Append(thread);
++    readyList->Insert(thread);  // was: readyList->Append(thread)
+ }
+-
+ //----------------------------------------------------------------------
+ // Scheduler::FindNextToRun
+ // 	Return the next thread to be scheduled onto the CPU.
+diff --git a/nachos-project-master/code/threads/scheduler.h b/nachos-project-master/code/threads/scheduler.h
+index a96f228..911f0db 100644
+--- a/nachos-project-master/code/threads/scheduler.h
++++ b/nachos-project-master/code/threads/scheduler.h
+@@ -35,7 +35,7 @@ class Scheduler {
+     // SelfTest for scheduler is implemented in class Thread
+ 
+    private:
+-    List<Thread*>* readyList;  // queue of threads that are ready to run,
++    SortedList<Thread*>* readyList;  // queue of threads that are ready to run,
+                                // but not running
+     Thread* toBeDestroyed;     // finishing thread to be destroyed
+                                // by the next thread that runs
+diff --git a/nachos-project-master/code/threads/thread.cc b/nachos-project-master/code/threads/thread.cc
+index be9f7d6..6b637ba 100644
+--- a/nachos-project-master/code/threads/thread.cc
++++ b/nachos-project-master/code/threads/thread.cc
+@@ -36,6 +36,7 @@ const int STACK_FENCEPOST = 0xdedbeef;
+ Thread::Thread(char *threadName, bool _has_dynamic_name /*=false*/) {
+     has_dynamic_name = _has_dynamic_name;
+     name = threadName;
++    priority = 0;  // default priority
+     stackTop = NULL;
+     stack = NULL;
+     status = JUST_CREATED;
+diff --git a/nachos-project-master/code/threads/thread.h b/nachos-project-master/code/threads/thread.h
+index 3fbf156..e34400a 100644
+--- a/nachos-project-master/code/threads/thread.h
++++ b/nachos-project-master/code/threads/thread.h
+@@ -107,6 +107,8 @@ class Thread {
+ 
+     void CheckOverflow();  // Check if thread stack has overflowed
+     void setStatus(ThreadStatus st) { status = st; }
++    void setPriority(int p) { priority = p; }
++    int getPriority() { return priority; }
+     char *getName() { return (name); }
+     void Print() { cout << name; }
+     void SelfTest();  // test whether thread impl is working
+@@ -118,6 +120,8 @@ class Thread {
+                           // NULL if this is the main thread
+                           // (If NULL, don't deallocate stack)
+     ThreadStatus status;  // ready, running or blocked
++    // in private section, after ThreadStatus status:
++    int priority;
+     char *name;
+ 
+     void StackAllocate(VoidFunctionPtr func, void *arg);
+diff --git a/nachos-project-master/code/userprog/exception.cc b/nachos-project-master/code/userprog/exception.cc
+index ffd3ade..42e3b37 100644
+--- a/nachos-project-master/code/userprog/exception.cc
++++ b/nachos-project-master/code/userprog/exception.cc
+@@ -398,6 +398,17 @@ void handle_SC_GetPid() {
+     kernel->machine->WriteRegister(2, SysGetPid());
+     return move_program_counter();
+ }
++void handle_SC_ThreadFork() {
++    int funcAddr = (int)kernel->machine->ReadRegister(4);
++    int priority  = (int)kernel->machine->ReadRegister(5);
++
++    Thread* t = new Thread("forked", true);
++    t->setPriority(priority);
++    t->Fork((VoidFunctionPtr)funcAddr, (void*)0);
++
++    kernel->machine->WriteRegister(2, 0);
++    return move_program_counter();
++}
+ 
+ void ExceptionHandler(ExceptionType which) {
+     int type = kernel->machine->ReadRegister(2);
+@@ -468,6 +479,8 @@ void ExceptionHandler(ExceptionType which) {
+                     return handle_SC_Signal();
+                 case SC_GetPid:
+                     return handle_SC_GetPid();
++		case SC_ThreadFork:
++    		    return handle_SC_ThreadFork();
+                 /**
+                  * Handle all not implemented syscalls
+                  * If you want to write a new handler for syscall:
+@@ -477,7 +490,6 @@ void ExceptionHandler(ExceptionType which) {
+                  */
+                 case SC_Create:
+                 case SC_Remove:
+-                case SC_ThreadFork:
+                 case SC_ThreadYield:
+                 case SC_ExecV:
+                 case SC_ThreadExit:
+diff --git a/nachos-project-master/code/userprog/ksyscall.h b/nachos-project-master/code/userprog/ksyscall.h
+index 9b8f8af..6635645 100644
+--- a/nachos-project-master/code/userprog/ksyscall.h
++++ b/nachos-project-master/code/userprog/ksyscall.h
+@@ -208,6 +208,13 @@ int SysJoin(int id) { return kernel->pTab->JoinUpdate(id); }
+ 
+ int SysExit(int id) { return kernel->pTab->ExitUpdate(id); }
+ 
++int SysThreadFork(void (*func)(), int priority) {
++    Thread* t = new Thread("forked", true);
++    t->setPriority(priority);
++    t->Fork((VoidFunctionPtr)func, (void*)0);
++    return 0;
++}
++
+ int SysCreateSemaphore(char* name, int initialValue) {
+     int res = kernel->semTab->Create(name, initialValue);
+ 

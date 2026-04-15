@@ -20,7 +20,9 @@ class PCB {
     PCB(int id);
     ~PCB();
 
-    int Exec(char *filename, int pid);
+    int Exec(char *filename, int pid, char *pos = (char *)"Single",
+             char *fileName = (char *)"temp");
+    int Exec(char *filename, int pid, int pipeDescriptor);
     int GetID();
     int GetNumWait();
 

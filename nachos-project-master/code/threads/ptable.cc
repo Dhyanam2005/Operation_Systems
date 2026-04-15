@@ -15,12 +15,12 @@ PTable::PTable(int size) {
 PTable::~PTable() {
     int i;
     for (i = 0; i < psize; i++) {
-        if (!pcb[i]) delete pcb[i];
+        if (pcb[i]) delete pcb[i];
     }
     delete bmsem;
 }
 
-int PTable::ExecUpdate(char* name) {
+int PTable::ExecUpdate(char* name, char* pos, char* fileName) {
     // Gọi mutex->P(); để giúp tránh tình trạng nạp 2 tiến trình cùng 1 lúc.
     bmsem->P();
 
@@ -60,11 +60,42 @@ int PTable::ExecUpdate(char* name) {
     pcb[index]->parentID = kernel->currentThread->processID;
 
     // Gọi thực thi phương thức Exec của lớp PCB.
-    int pid = pcb[index]->Exec(name, index);
+    int pid = pcb[index]->Exec(name, index, pos, fileName);
 
     // Gọi bmsem->V()
     bmsem->V();
     // Trả về kết quả thực thi của PCB->Exec.
+    return pid;
+}
+
+int PTable::ExecUpdate(char* name, int pipeDescriptor) {
+    bmsem->P();
+
+    if (name == NULL) {
+        DEBUG(dbgSys, "\nPTable::Exec : Can't not execute name is NULL.\n");
+        bmsem->V();
+        return -1;
+    }
+    if (strcmp(name, kernel->currentThread->getName()) == 0) {
+        DEBUG(dbgSys, "\nPTable::Exec : Can't not execute itself.\n");
+        bmsem->V();
+        return -1;
+    }
+
+    int index = this->GetFreeSlot();
+    if (index < 0) {
+        DEBUG(dbgSys, "\nPTable::Exec :There is no free slot.\n");
+        bmsem->V();
+        return -1;
+    }
+
+    pcb[index] = new PCB(index);
+    pcb[index]->SetFileName(name);
+    kernel->fileSystem->Renew(index);
+    pcb[index]->parentID = kernel->currentThread->processID;
+
+    int pid = pcb[index]->Exec(name, index, pipeDescriptor);
+    bmsem->V();
     return pid;
 }
 

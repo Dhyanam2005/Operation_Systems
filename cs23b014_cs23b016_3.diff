@@ -1,0 +1,337 @@
+diff --git a/README.md b/README.md
+index 29a5c65..26d93c0 100644
+--- a/README.md
++++ b/README.md
+@@ -127,3 +127,125 @@ make
+ 42Machine halting!
+ ```
+ `Abs(-42)` returns `42` — system call works end-to-end.<img width="766" height="270" alt="Screenshot from 2026-02-25 16-19-48" src="https://github.com/user-attachments/assets/4b7531cb-8537-461a-9e2b-65ea97187bbe" />
++
++
++# Task2) Priority Scheduler Implementation in NachOS
++
++## Overview
++Replaced the default FIFO scheduler with a priority-based scheduler.
++Threads with higher priority values run first.
++
++---
++
++## Files Modified
++
++| File | Change |
++|------|--------|
++| `code/threads/thread.h` | Added `priority` field, `getPriority()`, `setPriority()` |
++| `code/threads/thread.cc` | Initialized `priority = 0` in constructor |
++| `code/threads/scheduler.h` | Changed `List` to `SortedList` |
++| `code/threads/scheduler.cc` | Added `PriorityCompare`, used `SortedList`, changed `Append` to `Insert` |
++| `code/threads/kernel.cc` | Added `PriorityTestThread` and test in `ThreadSelfTest()` |
++
++---
++
++## Implementation
++
++### 1. `code/threads/thread.h`
++```cpp
++// in private section
++int priority;
++
++// in public section
++void setPriority(int p) { priority = p; }
++int getPriority() { return priority; }
++```
++
++### 2. `code/threads/thread.cc`
++```cpp
++// in constructor
++priority = 0;  // default priority
++```
++
++### 3. `code/threads/scheduler.h`
++```cpp
++// replace:
++List<Thread*>* readyList;
++// with:
++SortedList<Thread*>* readyList;
++```
++
++### 4. `code/threads/scheduler.cc`
++```cpp
++// comparator - higher priority goes to front of ready list
++static int PriorityCompare(Thread* a, Thread* b) {
++    if (a->getPriority() > b->getPriority()) return -1;
++    if (a->getPriority() < b->getPriority()) return 1;
++    return 0;
++}
++
++// constructor
++Scheduler::Scheduler() {
++    readyList = new SortedList<Thread*>(PriorityCompare);
++    toBeDestroyed = NULL;
++}
++
++// ReadyToRun - Insert instead of Append
++readyList->Insert(thread);
++```
++
++### 5. `code/threads/kernel.cc`
++```cpp
++// add above ThreadSelfTest()
++static void PriorityTestThread(int which) {
++    printf("*** thread priority %d running\n", which);
++}
++
++// add at end of ThreadSelfTest()
++printf("\n--- Priority Scheduler Test ---\n");
++
++IntStatus oldLevel = kernel->interrupt->SetLevel(IntOff);
++
++Thread* t1 = new Thread("low-priority");
++t1->setPriority(1);
++t1->Fork((VoidFunctionPtr)PriorityTestThread, (void*)1);
++
++Thread* t2 = new Thread("medium-priority");
++t2->setPriority(5);
++t2->Fork((VoidFunctionPtr)PriorityTestThread, (void*)5);
++
++Thread* t3 = new Thread("high-priority");
++t3->setPriority(10);
++t3->Fork((VoidFunctionPtr)PriorityTestThread, (void*)10);
++
++kernel->interrupt->SetLevel(oldLevel);
++currentThread->Yield();
++printf("--- Priority Scheduler Test Done ---\n");
++```
++
++---
++
++## How It Works
++- Every `Thread` has a `priority` field (default 0).
++- `readyList` is a `SortedList` sorted by `PriorityCompare` — higher priority threads sit at the front.
++- `FindNextToRun()` calls `RemoveFront()` which always returns the highest priority thread.
++- Interrupts are disabled while forking all test threads so all 3 enter the ready list before any runs — this ensures the sorted order is respected.
++
++---
++
++## Build and Run
++```bash
++cd nachos-project-master/code/build.linux
++make
++./nachos -K
++```
++
++## Output
++```
++--- Priority Scheduler Test ---
++*** thread priority 10 running
++*** thread priority 5 running
++*** thread priority 1 running
++--- Priority Scheduler Test Done ---
++```
++<img width="878" height="545" alt="image" src="https://github.com/user-attachments/assets/d5c50227-bd2c-45bf-9dcf-1b5d713e6650" />
+diff --git a/nachos-project-master/code/test/Makefile b/nachos-project-master/code/test/Makefile
+index c38bf8a..a14a69a 100644
+--- a/nachos-project-master/code/test/Makefile
++++ b/nachos-project-master/code/test/Makefile
+@@ -112,7 +112,7 @@ ifeq ($(hosttype),unknown)
+ PROGRAMS = unknownhost
+ else
+ # change this if you create a new test program!
+-PROGRAMS = add abs halt shell matmult sort segments test_syscall num_io char_io random str_io ascii bubblesort help create_file open_file readwrite exec test_sem sinhvien voinuoc main
++PROGRAMS = add abs halt shell matmult sort segments test_syscall num_io char_io random str_io ascii bubblesort help create_file open_file readwrite exec test_sem sinhvien voinuoc main sleep_test
+ endif
+ 
+ all: $(PROGRAMS)
+@@ -182,6 +182,12 @@ num_io: num_io.o start.o
+ 	$(LD) $(LDFLAGS) start.o num_io.o -o num_io.coff
+ 	$(COFF2NOFF) num_io.coff num_io
+ 
++sleep_test.o: sleep_test.c
++	$(CC) $(CFLAGS) -c sleep_test.c
++sleep_test: sleep_test.o start.o
++	$(LD) $(LDFLAGS) start.o sleep_test.o -o sleep_test.coff
++	$(COFF2NOFF) sleep_test.coff sleep_test
++
+ char_io.o: char_io.c
+ 	$(CC) $(CFLAGS) -c char_io.c
+ char_io: char_io.o start.o
+diff --git a/nachos-project-master/code/test/sleep_test.c b/nachos-project-master/code/test/sleep_test.c
+new file mode 100644
+index 0000000..da1e071
+--- /dev/null
++++ b/nachos-project-master/code/test/sleep_test.c
+@@ -0,0 +1,18 @@
++#include "syscall.h"
++
++int main() {
++    int before, after, slept;
++
++    before = GetTicks();
++    Sleep(1000);
++    after = GetTicks();
++
++    slept = after - before;
++
++    PrintString("Requested ticks : 1000\n");
++    PrintString("Slept for ticks : ");
++    PrintNum(slept);
++    PrintString("\n");
++
++    Halt();
++}
+diff --git a/nachos-project-master/code/threads/alarm.cc b/nachos-project-master/code/threads/alarm.cc
+index ce30385..e8bbf54 100644
+--- a/nachos-project-master/code/threads/alarm.cc
++++ b/nachos-project-master/code/threads/alarm.cc
+@@ -20,7 +20,10 @@
+ //		occur at random, instead of fixed, intervals.
+ //----------------------------------------------------------------------
+ 
+-Alarm::Alarm(bool doRandom) { timer = new Timer(doRandom, this); }
++Alarm::Alarm(bool doRandom) {
++    timer = new Timer(doRandom, this);
++    sleepList = new List<SleepEntry *>();
++}
+ 
+ //----------------------------------------------------------------------
+ // Alarm::CallBack
+@@ -40,9 +43,38 @@ Alarm::Alarm(bool doRandom) { timer = new Timer(doRandom, this); }
+ //      if we're currently running something (in other words, not idle).
+ //----------------------------------------------------------------------
+ 
++void Alarm::WaitUntil(int x) {
++    IntStatus oldLevel = kernel->interrupt->SetLevel(IntOff);
++
++    SleepEntry *entry = new SleepEntry();
++    entry->thread   = kernel->currentThread;
++    entry->wakeTime = kernel->stats->totalTicks + x;
++    sleepList->Append(entry);
++
++    kernel->currentThread->Sleep(false);  // block the thread
++
++    kernel->interrupt->SetLevel(oldLevel);
++}
++
+ void Alarm::CallBack() {
+     Interrupt *interrupt = kernel->interrupt;
+     MachineStatus status = interrupt->getStatus();
++    int now = kernel->stats->totalTicks;
++
++    List<SleepEntry *> *remaining = new List<SleepEntry *>();
++    while (!sleepList->IsEmpty()) {
++        SleepEntry *entry = sleepList->RemoveFront();
++        if (entry->wakeTime <= now) {
++            kernel->scheduler->ReadyToRun(entry->thread);
++            delete entry;
++        } else {
++            remaining->Append(entry);
++        }
++    }
++    while (!remaining->IsEmpty()) {
++        sleepList->Append(remaining->RemoveFront());
++    }
++    delete remaining;
+ 
+     if (status != IdleMode) {
+         interrupt->YieldOnReturn();
+diff --git a/nachos-project-master/code/threads/alarm.h b/nachos-project-master/code/threads/alarm.h
+index af6dd02..a09b814 100644
+--- a/nachos-project-master/code/threads/alarm.h
++++ b/nachos-project-master/code/threads/alarm.h
+@@ -21,6 +21,13 @@
+ #include "utility.h"
+ #include "callback.h"
+ #include "timer.h"
++#include "list.h"
++#include "thread.h"
++
++struct SleepEntry {
++    Thread *thread;
++    int wakeTime;
++};
+ 
+ // The following class defines a software alarm clock.
+ class Alarm : public CallBackObj {
+@@ -34,6 +41,7 @@ class Alarm : public CallBackObj {
+ 
+    private:
+     Timer *timer;  // the hardware timer device
++    List<SleepEntry *> *sleepList;
+ 
+     void CallBack();  // called when the hardware
+                       // timer generates an interrupt
+diff --git a/nachos-project-master/code/userprog/exception.cc b/nachos-project-master/code/userprog/exception.cc
+index 42e3b37..48ab677 100644
+--- a/nachos-project-master/code/userprog/exception.cc
++++ b/nachos-project-master/code/userprog/exception.cc
+@@ -398,6 +398,17 @@ void handle_SC_GetPid() {
+     kernel->machine->WriteRegister(2, SysGetPid());
+     return move_program_counter();
+ }
++void handle_SC_Sleep() {
++    int ticks = (int)kernel->machine->ReadRegister(4);
++    DEBUG(dbgSys, "Sleep called with ticks=" << ticks << "\n");
++    SysSleep(ticks);
++    kernel->machine->WriteRegister(2, 0);
++    return move_program_counter();
++}
++void handle_SC_GetTicks() {
++    kernel->machine->WriteRegister(2, SysGetTicks());
++    return move_program_counter();
++}
+ void handle_SC_ThreadFork() {
+     int funcAddr = (int)kernel->machine->ReadRegister(4);
+     int priority  = (int)kernel->machine->ReadRegister(5);
+@@ -479,6 +490,10 @@ void ExceptionHandler(ExceptionType which) {
+                     return handle_SC_Signal();
+                 case SC_GetPid:
+                     return handle_SC_GetPid();
++		case SC_Sleep:             
++                    return handle_SC_Sleep();
++		case SC_GetTicks:
++                    return handle_SC_GetTicks();
+ 		case SC_ThreadFork:
+     		    return handle_SC_ThreadFork();
+                 /**
+diff --git a/nachos-project-master/code/userprog/ksyscall.h b/nachos-project-master/code/userprog/ksyscall.h
+index 6635645..7275f63 100644
+--- a/nachos-project-master/code/userprog/ksyscall.h
++++ b/nachos-project-master/code/userprog/ksyscall.h
+@@ -253,4 +253,12 @@ int SysSignal(char* name) {
+ 
+ int SysGetPid() { return kernel->currentThread->processID; }
+ 
++void SysSleep(int ticks) {
++    if (ticks <= 0) {
++        kernel->currentThread->Yield();
++        return;
++    }
++    kernel->alarm->WaitUntil(ticks);
++}
++int SysGetTicks() { return kernel->stats->totalTicks; }
+ #endif /* ! __USERPROG_KSYSCALL_H__ */
+diff --git a/nachos-project-master/code/userprog/syscall.h b/nachos-project-master/code/userprog/syscall.h
+index 383762b..2053121 100644
+--- a/nachos-project-master/code/userprog/syscall.h
++++ b/nachos-project-master/code/userprog/syscall.h
+@@ -49,6 +49,8 @@
+ #define SC_Signal 53
+ #define SC_GetPid 54
+ #define SC_Abs 55
++#define SC_Sleep 56
++#define SC_GetTicks 57
+ #ifndef IN_ASM
+ 
+ /* The system call interface.  These are the operations the Nachos
+@@ -210,7 +212,11 @@ int ThreadJoin(ThreadId id);
+  * Deletes current thread and returns ExitCode to every waiting lokal thread.
+  */
+ void ThreadExit(int ExitCode);
+-
++/*
++ * Suspend the calling thread for "when" timer ticks.
++ */
++void Sleep(int when);
++int GetTicks();
+ #endif /* IN_ASM */
+ 
+ #endif /* SYSCALL_H */

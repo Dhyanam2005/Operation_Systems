@@ -112,7 +112,7 @@ ifeq ($(hosttype),unknown)
 PROGRAMS = unknownhost
 else
 # change this if you create a new test program!
-PROGRAMS = add abs halt shell matmult sort segments test_syscall num_io char_io random str_io ascii bubblesort help create_file open_file readwrite exec test_sem sinhvien voinuoc main sleep_test
+PROGRAMS = add abs halt shell matmult sort segments test_syscall num_io char_io random str_io ascii bubblesort help create_file open_file readwrite exec test_sem sinhvien voinuoc main sleep_test left right test1 demand_page_test pipe
 endif
 
 all: $(PROGRAMS)
@@ -132,6 +132,36 @@ add.o: add.c
 add: add.o start.o
 	$(LD) $(LDFLAGS) start.o add.o -o add.coff
 	$(COFF2NOFF) add.coff add
+
+test1.o: test1.c
+	$(CC) $(CFLAGS) -c test1.c
+test1: test1.o start.o
+	$(LD) $(LDFLAGS) start.o test1.o -o test1.coff
+	$(COFF2NOFF) test1.coff test1
+
+left.o: left.c
+	$(CC) $(CFLAGS) -c left.c
+left: left.o start.o
+	$(LD) $(LDFLAGS) start.o left.o -o left.coff
+	$(COFF2NOFF) left.coff left
+
+right.o: right.c
+	$(CC) $(CFLAGS) -c right.c
+right: right.o start.o
+	$(LD) $(LDFLAGS) start.o right.o -o right.coff
+	$(COFF2NOFF) right.coff right
+
+demand_page_test.o: demand_page_test.c
+	$(CC) $(CFLAGS) -c demand_page_test.c
+demand_page_test: demand_page_test.o start.o
+	$(LD) $(LDFLAGS) start.o demand_page_test.o -o demand_page_test.coff
+	$(COFF2NOFF) demand_page_test.coff demand_page_test
+
+pipe.o: pipe.c
+	$(CC) $(CFLAGS) -c pipe.c
+pipe: pipe.o start.o
+	$(LD) $(LDFLAGS) start.o pipe.o -o pipe.coff
+	$(COFF2NOFF) pipe.coff pipe
 abs.o: abs.c
 	$(CC) $(CFLAGS) -c abs.c
 

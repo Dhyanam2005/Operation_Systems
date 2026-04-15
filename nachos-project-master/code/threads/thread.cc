@@ -33,7 +33,8 @@ const int STACK_FENCEPOST = 0xdedbeef;
 //	"threadName" is an arbitrary string, useful for debugging.
 //----------------------------------------------------------------------
 
-Thread::Thread(char *threadName, bool _has_dynamic_name /*=false*/) {
+Thread::Thread(char *threadName, bool _has_dynamic_name /*=false*/,
+               char *threadPosition, char *fileName) {
     has_dynamic_name = _has_dynamic_name;
     name = threadName;
     priority = 0;  // default priority
@@ -46,6 +47,24 @@ Thread::Thread(char *threadName, bool _has_dynamic_name /*=false*/) {
                                  // of machine registers
     }
     space = NULL;
+    pipeDesNum = -1;
+    fileDes = -1;
+    position = threadPosition;
+    fileName_p = fileName;
+
+    if (position != NULL && fileName_p != NULL) {
+        if (strcmp(position, "right") == 0) {
+            fileDes = OpenForRead(fileName_p, FALSE);
+        } else if (strcmp(position, "left") == 0) {
+            fileDes = OpenForWrite(fileName_p);
+        }
+    }
+}
+
+Thread::Thread(char *threadName, bool _has_dynamic_name, int pipeDescriptor)
+    : Thread(threadName, _has_dynamic_name, (char *)"Single",
+             (char *)"temp") {
+    pipeDesNum = pipeDescriptor;
 }
 
 //----------------------------------------------------------------------

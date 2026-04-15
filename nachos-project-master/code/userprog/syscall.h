@@ -51,6 +51,13 @@
 #define SC_Abs 55
 #define SC_Sleep 56
 #define SC_GetTicks 57
+#define SC_ExecPipe 58
+#define SC_Pipe 59
+#define SC_PipeRead 60
+#define SC_PipeWrite 61
+#define SC_ExecP 62
+#define SC_ReadInt 63
+#define SC_GetPD 64
 #ifndef IN_ASM
 
 /* The system call interface.  These are the operations the Nachos
@@ -102,6 +109,8 @@ typedef int ThreadId;
 /* This can be implemented as a call to ExecV.
  */
 SpaceId Exec(char *exec_name);
+SpaceId ExecPipe(char *exec_name, char *position, char *file_name);
+SpaceId ExecP(char *exec_name, int pipeDescriptor);
 
 /* Run the executable, stored in the Nachos file "argv[0]", with
  * parameters stored in argv[1..argc-1] and return the
@@ -184,6 +193,11 @@ int CreateSemaphore(char *name, int semval);
 int Wait(char *name);
 
 int Signal(char *name);
+void Pipe(int *x, int *y);
+int pipeRead(int des, char *buf, int nBytes);
+int pipeWrite(int des, char *buf, int nBytes);
+int ReadInt(char *buf);
+int GetPD();
 
 /* User-level thread operations: Fork and Yield.  To allow multiple
  * threads to run within a user program.

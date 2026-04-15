@@ -8,10 +8,17 @@
 #include "syscall.h"
 
 int main() {
-    int result;
+    int parentPd, childPd, result, pid;
 
-    result = Add(42, 23);
+    Pipe(&parentPd, &childPd);
+    result = Add(-11, 1);
+    pipeWrite(parentPd, (char*)&result, 4);
 
+    pid = ExecP("../test/abs", childPd);
+    if (pid < 0) {
+        PrintString("Exec failed\n");
+        Halt();
+    }
+    Join(pid);
     Halt();
-    /* not reached */
 }

@@ -16,7 +16,9 @@ class PTable {
    public:
     PTable(int size);
     ~PTable();
-    int ExecUpdate(char* name);
+    int ExecUpdate(char* name, char *pos = (char *)"single",
+                   char *fileName = (char *)"temp");
+    int ExecUpdate(char* name, int pipeDescriptor);
     int ExitUpdate(int ec);
     int JoinUpdate(int id);
     int GetFreeSlot();

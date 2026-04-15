@@ -273,6 +273,7 @@ THREAD_H = ../threads/alarm.h\
 	../threads/thread.h\
 	../threads/ptable.h\
 	../threads/pcb.h\
+	../threads/pipe.h\
 	../threads/stable.h\
 	../threads/sem.h\
 
@@ -285,10 +286,11 @@ THREAD_C = ../threads/alarm.cc\
 	../threads/thread.cc\
 	../threads/ptable.cc\
 	../threads/pcb.cc\
+	../threads/pipe.cc\
 	../threads/stable.cc\
 	../threads/sem.cc\
 
-THREAD_O = alarm.o kernel.o main.o scheduler.o synch.o thread.o ptable.o pcb.o stable.o sem.o
+THREAD_O = alarm.o kernel.o main.o scheduler.o synch.o thread.o ptable.o pcb.o pipe.o stable.o sem.o
 
 USERPROG_H = ../userprog/addrspace.h\
 	../userprog/syscall.h\

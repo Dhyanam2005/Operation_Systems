@@ -318,6 +318,98 @@ void handle_SC_Exec() {
     return move_program_counter();
 }
 
+void handle_SC_ExecPipe() {
+    int virtAddr = kernel->machine->ReadRegister(4);
+    int posAddr = kernel->machine->ReadRegister(5);
+    int fileAddr = kernel->machine->ReadRegister(6);
+
+    char* name = stringUser2System(virtAddr);
+    char* pos = stringUser2System(posAddr);
+    char* fileName = stringUser2System(fileAddr);
+    if (name == NULL || pos == NULL || fileName == NULL) {
+        DEBUG(dbgSys, "\n Not enough memory in System");
+        kernel->machine->WriteRegister(2, -1);
+        return move_program_counter();
+    }
+
+    kernel->machine->WriteRegister(2, SysExecPipe(name, pos, fileName));
+    return move_program_counter();
+}
+
+void handle_SC_Pipe() {
+    int firstPtr = kernel->machine->ReadRegister(4);
+    int secondPtr = kernel->machine->ReadRegister(5);
+    int first = -1;
+    int second = -1;
+
+    int result = SysPipe(&first, &second);
+    kernel->machine->WriteRegister(2, result);
+    if (result >= 0) {
+        kernel->machine->WriteMem(firstPtr, sizeof(int), first);
+        kernel->machine->WriteMem(secondPtr, sizeof(int), second);
+    }
+    return move_program_counter();
+}
+
+void handle_SC_PipeRead() {
+    int desNum = kernel->machine->ReadRegister(4);
+    int bufAddr = kernel->machine->ReadRegister(5);
+    int nBytes = kernel->machine->ReadRegister(6);
+
+    char* buf = new char[nBytes];
+    int readRes = kernel->pipeDes->readDes(desNum, buf, nBytes);
+    for (int i = 0; i < readRes; i++) {
+        kernel->machine->WriteMem(bufAddr + i, 1, (unsigned char)buf[i]);
+    }
+    kernel->machine->WriteRegister(2, readRes);
+    delete[] buf;
+    return move_program_counter();
+}
+
+void handle_SC_PipeWrite() {
+    int desNum = kernel->machine->ReadRegister(4);
+    int bufAddr = kernel->machine->ReadRegister(5);
+    int nBytes = kernel->machine->ReadRegister(6);
+
+    char* buf = new char[nBytes];
+    for (int i = 0; i < nBytes; i++) {
+        int byteValue;
+        kernel->machine->ReadMem(bufAddr + i, 1, &byteValue);
+        buf[i] = (char)byteValue;
+    }
+
+    int writeRes = kernel->pipeDes->writeDes(desNum, buf, nBytes);
+    kernel->machine->WriteRegister(2, writeRes);
+    delete[] buf;
+    return move_program_counter();
+}
+
+void handle_SC_ExecP() {
+    int virtAddr = kernel->machine->ReadRegister(4);
+    int pipeDescriptor = kernel->machine->ReadRegister(5);
+    char* name = stringUser2System(virtAddr);
+    if (name == NULL) {
+        DEBUG(dbgSys, "\n Not enough memory in System");
+        kernel->machine->WriteRegister(2, -1);
+        return move_program_counter();
+    }
+
+    kernel->machine->WriteRegister(2, SysExecP(name, pipeDescriptor));
+    return move_program_counter();
+}
+
+void handle_SC_ReadInt() {
+    int virtAddr = kernel->machine->ReadRegister(4);
+    int value = 0;
+    for (int i = 0; i < 4; i++) {
+        int byteValue;
+        kernel->machine->ReadMem(virtAddr + i, 1, &byteValue);
+        value |= ((byteValue & 0xff) << (8 * i));
+    }
+    kernel->machine->WriteRegister(2, value);
+    return move_program_counter();
+}
+
 /**
  * @brief handle System Call Join
  * @param id: thread id (get from R4)
@@ -398,6 +490,10 @@ void handle_SC_GetPid() {
     kernel->machine->WriteRegister(2, SysGetPid());
     return move_program_counter();
 }
+void handle_SC_GetPD() {
+    kernel->machine->WriteRegister(2, SysGetPD());
+    return move_program_counter();
+}
 void handle_SC_Sleep() {
     int ticks = (int)kernel->machine->ReadRegister(4);
     DEBUG(dbgSys, "Sleep called with ticks=" << ticks << "\n");
@@ -432,6 +528,10 @@ void ExceptionHandler(ExceptionType which) {
             DEBUG(dbgSys, "Switch to system mode\n");
             break;
         case PageFaultException:
+            kernel->currentThread->space->LoadPage(
+                kernel->machine->ReadRegister(BadVAddrReg));
+            kernel->currentThread->space->RestoreState();
+            return;
         case ReadOnlyException:
         case BusErrorException:
         case AddressErrorException:
@@ -478,6 +578,18 @@ void ExceptionHandler(ExceptionType which) {
                     return handle_SC_Seek();
                 case SC_Exec:
                     return handle_SC_Exec();
+                case SC_ExecPipe:
+                    return handle_SC_ExecPipe();
+                case SC_Pipe:
+                    return handle_SC_Pipe();
+                case SC_PipeRead:
+                    return handle_SC_PipeRead();
+                case SC_PipeWrite:
+                    return handle_SC_PipeWrite();
+                case SC_ExecP:
+                    return handle_SC_ExecP();
+                case SC_ReadInt:
+                    return handle_SC_ReadInt();
                 case SC_Join:
                     return handle_SC_Join();
                 case SC_Exit:
@@ -490,6 +602,8 @@ void ExceptionHandler(ExceptionType which) {
                     return handle_SC_Signal();
                 case SC_GetPid:
                     return handle_SC_GetPid();
+                case SC_GetPD:
+                    return handle_SC_GetPD();
 		case SC_Sleep:             
                     return handle_SC_Sleep();
 		case SC_GetTicks:
